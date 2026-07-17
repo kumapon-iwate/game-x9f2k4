@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  
+  <!-- 検索エンジンに登録されないようにする「検索よけ」設定 -->
+  <meta name="robots" content="noindex, nofollow">
+  
+  <title>恐怖！おっかぁからの脱出迷路（スマホ対応版）</title>
+  <style>
+    /* スマホで余計なスクロールやダブルタップズームを防ぐ設定 */
+    html, body {
+      touch-action: manipulation;
+      overflow: hidden;
+    }
+    body {
+      background-color: #1a1a1a;
+      color: #fff;
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      text-align: center;
+      margin: 0;
+      padding: 10px;
+    }
+    h1 {
+      color: #ff3333;
+      font-size: 20px;
+      margin: 5px 0;
+    }
+    p {
+      margin: 3px 0;
+      font-size: 12px;
+    }
+    #gameCanvas {
+      background-color: #222;
+      border: 3px solid #ff3333;
+      display: block;
+      margin: 10px auto;
+      max-width: 90vw; /* スマホ画面の横幅に合わせる */
+      max-height: 40vh; /* 画面下部のボタンエリアを確保 */
+      box-shadow: 0 0 15px rgba(255, 51, 51, 0.3);
+    }
+    .status {
+      font-size: 16px;
+      font-weight: bold;
+      margin: 5px 0;
+      min-height: 24px;
+    }
+
+    /* --- リトライボタンのスタイル --- */
+    #retryBtn {
+      display: none; /* 初期状態では非表示 */
+      background-color: #ff3333;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 5px;
+      cursor: pointer;
+      margin: 5px auto;
+      box-shadow: 0 4px #990000;
+    }
+    #retryBtn:active {
+      box-shadow: 0 2px #990000;
+      transform: translateY(2px);
+    }
+
+    /* --- スマホ用操作ボタンのスタイル --- */
+    .controller {
+      display: grid;
+      grid-template-columns: repeat(3, 70px);
+      grid-template-rows: repeat(3, 70px);
+      gap: 10px;
+      justify-content: center;
+      margin: 15px auto 0 auto;
+    }
+    .btn {
+      background-color: #444;
+      color: #fff;
+      border: 2px solid #666;
+      border-radius: 50%;
+      font-size: 24px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-user-select: none; /* iOS対策 */
+    }
+    .btn:active {
+      background-color: #ff3333; /* 押したときに赤く光る */
+      border-color: #ff8888;
+    }
+    /* 中央の空白用 */
+    .empty {
+      visibility: hidden;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>恐怖！おかあさんからの脱出迷路</h1>
+  <p>おっかぁの怒りが頂点に達した！捕まらずに脱出ルート（🚪）へ向かえ！</p>
+  
+  <canvas id="gameCanvas" width="400" height="400"></canvas>
+  
+  <div id="gameStatus" class="status">ゲーム中... 👹が迫っている！</div>
+  
+  <!-- もう一回挑戦ボタン -->
+  <button id="retryBtn">もう一回挑戦する！ 🔁</button>
+
+  <!-- スマホ用バーチャルコントローラー -->
+  <div class="controller">
+    <div class="empty"></div>
+    <div class="btn" id="btnUp">▲</div>
+    <div class="empty"></div>
+    <div class="btn" id="btnLeft">◀</div>
+    <div class="empty"></div>
+    <div class="btn" id="btnRight">▶</div>
+    <div class="empty"></div>
+    <div class="btn" id="btnDown">▼</div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const statusText = document.getElementById("gameStatus");
+    const retryBtn = document.getElementById("retryBtn");
+
+    let isGameOver = false;
+    let isGameClear = false;
+
+    const tileSize = 40;
+
+    // 迷路のマップデータ（10x10マス）
+    const map = [
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      [1, 2, 0, 0, 1, 0, 0, 0, 0, 1],
+      [1, 1, 1, 0, 1, 0, 1, 1, 0, 1],
+      [1, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+      [1, 0, 1, 1, 1, 1, 1, 0, 1, 1],
+      [1, 0, 1, 0, 0, 0, 0, 0, 0, 1],
+      [1, 0, 1, 0, 1, 0, 1, 1, 0, 1],
+      [1, 0, 0, 0, 1, 4, 0, 1, 0, 1],
+      [1, 1, 1, 0, 0, 0, 0, 0, 3, 1],
+      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    ];
+
+    // キャラクターの座標（初期値）
+    let player = { x: 1, y: 1 }; 
+    let enemy = { x: 5, y: 7 };  
+
+    let enemyMoveCounter = 0;
+    const enemyMoveInterval = 25; // 鬼嫁の移動速度
+
+    // --- ゲームをリセット（初期化）する関数 ---
+    function resetGame() {
+      // プレイヤーと敵の位置を初期位置に戻す
+      player = { x: 1, y: 1 };
+      enemy = { x: 5, y: 7 };
+      
+      // フラグを元に戻す
+      isGameOver = false;
+      isGameClear = false;
+      enemyMoveCounter = 0;
+
+      // テキストとボタンの表示を元に戻す
+      statusText.innerText = "ゲーム中... 👹が迫っている！";
+      statusText.style.color = "#fff";
+      retryBtn.style.display = "none"; // リトライボタンを隠す
+    }
+
+    // --- 描画処理 ---
+    function drawMap() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.textBaseline = "top";
+      ctx.font = "30px Arial";
+
+      for (let y = 0; y < map.length; y++) {
+        for (let x = 0; x < map[y].length; x++) {
+          const tile = map[y][x];
+          const posX = x * tileSize;
+          const posY = y * tileSize;
+
+          if (tile === 1) {
+            ctx.fillStyle = "#333";
+            ctx.fillRect(posX, posY, tileSize, tileSize);
+            ctx.strokeStyle = "#444";
+            ctx.strokeRect(posX, posY, tileSize, tileSize);
+          } else if (tile === 3) {
+            ctx.fillText("🚪", posX + 4, posY + 2);
+          }
+        }
+      }
+
+      ctx.fillText("‍♂️", player.x * tileSize + 4, player.y * tileSize + 2);
+      ctx.fillText("👹", enemy.x * tileSize + 4, enemy.y * tileSize + 2);
+    }
+
+    // --- プレイヤーの移動関数 ---
+    function movePlayer(dx, dy) {
+      if (isGameOver || isGameClear) return;
+
+      let nextX = player.x + dx;
+      let nextY = player.y + dy;
+
+      if (map[nextY][nextX] !== 1) {
+        player.x = nextX;
+        player.y = nextY;
+        checkLogic();
+      }
+    }
+
+    // --- 操作設定 ---
+    // PCキーボード
+    window.addEventListener("keydown", function(e) {
+      if (e.key === "ArrowUp" || e.key === "Up") movePlayer(0, -1);
+      if (e.key === "ArrowDown" || e.key === "Down") movePlayer(0, 1);
+      if (e.key === "ArrowLeft" || e.key === "Left") movePlayer(-1, 0);
+      if (e.key === "ArrowRight" || e.key === "Right") movePlayer(1, 0);
+    });
+
+    // スマホタップ
+    document.getElementById("btnUp").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(0, -1); });
+    document.getElementById("btnDown").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(0, 1); });
+    document.getElementById("btnLeft").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(-1, 0); });
+    document.getElementById("btnRight").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(1, 0); });
+
+    // PCクリック互換
+    document.getElementById("btnUp").addEventListener("mousedown", () => movePlayer(0, -1));
+    document.getElementById("btnDown").addEventListener("mousedown", () => movePlayer(0, 1));
+    document.getElementById("btnLeft").addEventListener("mousedown", () => movePlayer(-1, 0));
+    document.getElementById("btnRight").addEventListener("mousedown", () => movePlayer(1, 0));
+
+    // 「もう一回挑戦する」ボタンが押されたとき
+    retryBtn.addEventListener("click", resetGame);
+
+    // --- 鬼嫁の移動AI ---
+    function moveEnemy() {
+      let nextX = enemy.x;
+      let nextY = enemy.y;
+
+      const diffX = player.x - enemy.x;
+      const diffY = player.y - enemy.y;
+
+      if (Math.abs(diffX) > Math.abs(diffY)) {
+        nextX += diffX > 0 ? 1 : -1;
+        if (map[nextY][nextX] === 1) {
+          nextX = enemy.x;
+          nextY += diffY > 0 ? 1 : -1;
+        }
+      } else {
+        nextY += diffY > 0 ? 1 : -1;
+        if (map[nextY][nextX] === 1) {
+          nextY = enemy.y;
+          nextX += diffX > 0 ? 1 : -1;
+        }
+      }
+
+      if (map[nextY][nextX] !== 1) {
+        enemy.x = nextX;
+        enemy.y = nextY;
+      }
+    }
+
+    // --- 当たり判定・ゲーム終了処理 ---
+    function checkLogic() {
+      if (player.x === enemy.x && player.y === enemy.y) {
+        isGameOver = true;
+        statusText.innerText = "つかまった！「ゆうじん！どこ行ってたの！💢」";
+        statusText.style.color = "#ff3333";
+        retryBtn.style.display = "block"; // リトライボタンを表示
+      }
+
+      if (map[player.y][player.x] === 3) {
+        isGameClear = true;
+        statusText.innerText = "脱出成功！自由だーー！🎉";
+        statusText.style.color = "#00e676";
+        retryBtn.style.display = "block"; // リトライボタンを表示
+      }
+    }
+
+    // --- メインループ ---
+    function gameLoop() {
+      if (!isGameOver && !isGameClear) {
+        enemyMoveCounter++;
+        if (enemyMoveCounter >= enemyMoveInterval) {
+          moveEnemy();
+          checkLogic();
+          enemyMoveCounter = 0;
+        }
+      }
+
+      drawMap();
+      requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+  </script>
+</body>
+</html>
