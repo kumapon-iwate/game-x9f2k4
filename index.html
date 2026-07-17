@@ -7,7 +7,7 @@
   <!-- 検索エンジンに登録されないようにする「検索よけ」設定 -->
   <meta name="robots" content="noindex, nofollow">
   
-  <title>恐怖！おっかぁからの脱出迷路（スマホ対応版）</title>
+  <title>恐怖！おかあさんからの脱出迷路</title>
   <style>
     /* スマホで余計なスクロールやダブルタップズームを防ぐ設定 */
     html, body {
@@ -33,12 +33,12 @@
     }
     #gameCanvas {
       background-color: #222;
-      border: 3px solid #ff3333;
+      border: 3px solid #ffaa00; /* おかあさん用にオレンジ系のボーダーに変更 */
       display: block;
       margin: 10px auto;
       max-width: 90vw; /* スマホ画面の横幅に合わせる */
       max-height: 40vh; /* 画面下部のボタンエリアを確保 */
-      box-shadow: 0 0 15px rgba(255, 51, 51, 0.3);
+      box-shadow: 0 0 15px rgba(255, 170, 0, 0.3);
     }
     .status {
       font-size: 16px;
@@ -50,7 +50,7 @@
     /* --- リトライボタンのスタイル --- */
     #retryBtn {
       display: none; /* 初期状態では非表示 */
-      background-color: #ff3333;
+      background-color: #ffaa00;
       color: white;
       border: none;
       padding: 10px 20px;
@@ -59,10 +59,10 @@
       border-radius: 5px;
       cursor: pointer;
       margin: 5px auto;
-      box-shadow: 0 4px #990000;
+      box-shadow: 0 4px #996600;
     }
     #retryBtn:active {
-      box-shadow: 0 2px #990000;
+      box-shadow: 0 2px #996600;
       transform: translateY(2px);
     }
 
@@ -89,8 +89,8 @@
       -webkit-user-select: none; /* iOS対策 */
     }
     .btn:active {
-      background-color: #ff3333; /* 押したときに赤く光る */
-      border-color: #ff8888;
+      background-color: #ffaa00; /* 押したときにオレンジに光る */
+      border-color: #ffdd88;
     }
     /* 中央の空白用 */
     .empty {
@@ -101,11 +101,11 @@
 <body>
 
   <h1>恐怖！おかあさんからの脱出迷路</h1>
-  <p>おっかぁの怒りが頂点に達した！捕まらずに脱出ルート（🚪）へ向かえ！</p>
+  <p>おかあさんが怒っている！毒ガス（💨）を避けながら脱出ルート（🚪）へ！</p>
   
   <canvas id="gameCanvas" width="400" height="400"></canvas>
   
-  <div id="gameStatus" class="status">ゲーム中... 👹が迫っている！</div>
+  <div id="gameStatus" class="status">ゲーム中... おかあさん👩‍🦱が追ってきている！</div>
   
   <!-- もう一回挑戦ボタン -->
   <button id="retryBtn">もう一回挑戦する！ 🔁</button>
@@ -141,7 +141,7 @@
       [1, 0, 0, 0, 0, 0, 1, 0, 0, 1],
       [1, 0, 1, 1, 1, 1, 1, 0, 1, 1],
       [1, 0, 1, 0, 0, 0, 0, 0, 0, 1],
-      [1, 0, 1, 0, 1, 0, 1, 1, 0, 1],
+      [1, 0, 1, 0, 1, 1, 1, 1, 0, 1],
       [1, 0, 0, 0, 1, 4, 0, 1, 0, 1],
       [1, 1, 1, 0, 0, 0, 0, 0, 3, 1],
       [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
@@ -151,24 +151,32 @@
     let player = { x: 1, y: 1 }; 
     let enemy = { x: 5, y: 7 };  
 
+    // プレイヤーのペナルティ状態（毒ガス用）
+    let isSlowed = false;
+    let slowTimer = 0;
+
+    // おかあさんの移動速度設定
     let enemyMoveCounter = 0;
-    const enemyMoveInterval = 25; // 鬼嫁の移動速度
+    const enemyMoveInterval = 18; // 【変更】以前の 25 より間隔を短くし、追尾を早くしました！
+
+    // 毒ガスの情報（設置されている位置と残り時間）
+    let gasList = []; // {x, y, duration} の配列
 
     // --- ゲームをリセット（初期化）する関数 ---
     function resetGame() {
-      // プレイヤーと敵の位置を初期位置に戻す
       player = { x: 1, y: 1 };
       enemy = { x: 5, y: 7 };
+      gasList = [];
+      isSlowed = false;
+      slowTimer = 0;
       
-      // フラグを元に戻す
       isGameOver = false;
       isGameClear = false;
       enemyMoveCounter = 0;
 
-      // テキストとボタンの表示を元に戻す
-      statusText.innerText = "ゲーム中... 👹が迫っている！";
+      statusText.innerText = "ゲーム中... おかあさん👩‍🦱が追ってきている！";
       statusText.style.color = "#fff";
-      retryBtn.style.display = "none"; // リトライボタンを隠す
+      retryBtn.style.display = "none";
     }
 
     // --- 描画処理 ---
@@ -194,13 +202,30 @@
         }
       }
 
+      // 毒ガスの描画
+      for (let i = 0; i < gasList.length; i++) {
+        const gas = gasList[i];
+        ctx.fillText("💨", gas.x * tileSize + 4, gas.y * tileSize + 2);
+      }
+
+      // プレイヤー（🥶）の描画（毒ガスにかかっている時は少し点滅/変化するようにしても面白いですがシンプルにキープ）
       ctx.fillText("🥶", player.x * tileSize + 4, player.y * tileSize + 2);
-      ctx.fillText("👹", enemy.x * tileSize + 4, enemy.y * tileSize + 2);
+      
+      // 【変更】お母さん（👩‍🦱）の描画
+      ctx.fillText("👩‍🦱", enemy.x * tileSize + 4, enemy.y * tileSize + 2);
     }
 
     // --- プレイヤーの移動関数 ---
     function movePlayer(dx, dy) {
       if (isGameOver || isGameClear) return;
+
+      // 毒ガスにかかっている場合は、一定時間ごとにしか操作を受け付けないように制限する
+      if (isSlowed) {
+        // 現在のミリ秒を取得して、奇数ミリ秒のタイミングのみ動かせるようにして擬似的に遅くする
+        if (Date.now() % 3 !== 0) {
+          return; // 操作制限（移動速度低下の再現）
+        }
+      }
 
       let nextX = player.x + dx;
       let nextY = player.y + dy;
@@ -213,7 +238,6 @@
     }
 
     // --- 操作設定 ---
-    // PCキーボード
     window.addEventListener("keydown", function(e) {
       if (e.key === "ArrowUp" || e.key === "Up") movePlayer(0, -1);
       if (e.key === "ArrowDown" || e.key === "Down") movePlayer(0, 1);
@@ -221,23 +245,24 @@
       if (e.key === "ArrowRight" || e.key === "Right") movePlayer(1, 0);
     });
 
-    // スマホタップ
     document.getElementById("btnUp").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(0, -1); });
     document.getElementById("btnDown").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(0, 1); });
     document.getElementById("btnLeft").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(-1, 0); });
     document.getElementById("btnRight").addEventListener("touchstart", (e) => { e.preventDefault(); movePlayer(1, 0); });
 
-    // PCクリック互換
     document.getElementById("btnUp").addEventListener("mousedown", () => movePlayer(0, -1));
     document.getElementById("btnDown").addEventListener("mousedown", () => movePlayer(0, 1));
     document.getElementById("btnLeft").addEventListener("mousedown", () => movePlayer(-1, 0));
     document.getElementById("btnRight").addEventListener("mousedown", () => movePlayer(1, 0));
 
-    // 「もう一回挑戦する」ボタンが押されたとき
     retryBtn.addEventListener("click", resetGame);
 
-    // --- 鬼嫁の移動AI ---
+    // --- おかあさんの移動AI ＆ 毒ガス放出 ---
     function moveEnemy() {
+      // 現在の位置を記憶（ここに毒ガスをたまに設置する）
+      const prevX = enemy.x;
+      const prevY = enemy.y;
+
       let nextX = enemy.x;
       let nextY = enemy.y;
 
@@ -261,34 +286,82 @@
       if (map[nextY][nextX] !== 1) {
         enemy.x = nextX;
         enemy.y = nextY;
+
+        // 【新機能】お母さんが移動したとき、15%の確率で元の位置に毒ガス「💨」を設置する
+        if (Math.random() < 0.15) {
+          // すでに同じ場所にガスがない場合のみ設置
+          const alreadyExists = gasList.some(gas => gas.x === prevX && gas.y === prevY);
+          if (!alreadyExists) {
+            gasList.push({
+              x: prevX,
+              y: prevY,
+              duration: 120 // ゲームループ約120フレーム（約2秒）の間残留する
+            });
+          }
+        }
       }
     }
 
     // --- 当たり判定・ゲーム終了処理 ---
     function checkLogic() {
+      // 1. おかあさんにつかまったか判定
       if (player.x === enemy.x && player.y === enemy.y) {
         isGameOver = true;
+        // 【変更】セリフをおかあさん風にアレンジ
         statusText.innerText = "つかまった！「ゆうじん！どこ行ってたの！💢」";
         statusText.style.color = "#ff3333";
-        retryBtn.style.display = "block"; // リトライボタンを表示
+        retryBtn.style.display = "block";
       }
 
+      // 2. 脱出成功（ドアに到達）したか判定
       if (map[player.y][player.x] === 3) {
         isGameClear = true;
-        statusText.innerText = "脱出成功！自由だーー！🎉";
+        statusText.innerText = "脱出成功！おかあさんから逃げ切った！🎉";
         statusText.style.color = "#00e676";
-        retryBtn.style.display = "block"; // リトライボタンを表示
+        retryBtn.style.display = "block";
+      }
+
+      // 3. 毒ガスとの接触判定
+      for (let i = 0; i < gasList.length; i++) {
+        const gas = gasList[i];
+        if (player.x === gas.x && player.y === gas.y) {
+          if (!isSlowed) {
+            isSlowed = true;
+            slowTimer = 90; // 90フレーム（約1.5秒間）動くスピードが極端に遅くなる
+            statusText.innerText = "ガスを吸い込んで足が遅くなった！😵‍💫💨";
+            statusText.style.color = "#ffaa00";
+          }
+        }
       }
     }
 
     // --- メインループ ---
     function gameLoop() {
       if (!isGameOver && !isGameClear) {
+        // おかあさんの移動
         enemyMoveCounter++;
         if (enemyMoveCounter >= enemyMoveInterval) {
           moveEnemy();
           checkLogic();
           enemyMoveCounter = 0;
+        }
+
+        // 毒ガスの残り時間処理
+        for (let i = gasList.length - 1; i >= 0; i--) {
+          gasList[i].duration--;
+          if (gasList[i].duration <= 0) {
+            gasList.splice(i, 1); // 時間が切れた毒ガスは消滅
+          }
+        }
+
+        // プレイヤーの移動速度制限（毒ガス回復タイマー）
+        if (isSlowed) {
+          slowTimer--;
+          if (slowTimer <= 0) {
+            isSlowed = false;
+            statusText.innerText = "ゲーム中... おかあさん👩‍🦱が追ってきている！";
+            statusText.style.color = "#fff";
+          }
         }
       }
 
